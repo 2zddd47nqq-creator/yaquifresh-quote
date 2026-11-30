@@ -4,3 +4,7 @@ dist/
 
 # Saved quote requests contain contact info
 quote-requests/
+
+# Email settings (Gmail app password)
+.env.local
+.env.*.local

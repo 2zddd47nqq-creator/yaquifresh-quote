@@ -1,81 +1,7 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
-import fs from 'node:fs';
-import path from 'node:path';
-
-const DISCLAIMER =
-  'Final pricing is confirmed before service based on unit size, condition and scope.';
-
-const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');
-const pad = (n) => String(n).padStart(2, '0');
-const oneLine = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
-const orDash = (value) => oneLine(value) || '—';
-const cell = (value) => oneLine(value).replace(/\|/g, '\\|');
-
-function slugify(name) {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-    .replace(/-+$/, '');
-  return slug || 'request';
-}
-
-function buildMarkdown(contact, quote, now) {
-  const submitted = now
-    .toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    })
-    .replace(/ /g, ' ');
-
-  const groups = Array.isArray(quote.groups) ? quote.groups : [];
-  const totalUnits =
-    Number(quote.totalUnits) ||
-    groups.reduce((sum, group) => sum + (Number(group.quantity) || 1), 0);
-
-  const lines = [
-    `# Quote request: ${oneLine(contact.name)}`,
-    '',
-    `Submitted: ${submitted}`,
-    '',
-    '## Contact',
-    `- **Name:** ${oneLine(contact.name)}`,
-    `- **Email:** ${oneLine(contact.email)}`,
-    `- **Phone:** ${orDash(contact.phone)}`,
-    `- **Property:** ${oneLine(contact.address)}`,
-    `- **Notes:** ${orDash(contact.notes)}`,
-    '',
-    '## Quote',
-    `- **Total units:** ${totalUnits}`,
-  ];
-
-  for (const group of groups) {
-    const quantity = Number(group.quantity) || 1;
-    const sqft = Number(group.sqft);
-    const lineItems = Array.isArray(group.lineItems) ? group.lineItems : [];
-
-    lines.push('', `### ${oneLine(group.unitLabel)} ×${quantity}`);
-    if (Number.isFinite(sqft) && sqft > 0) {
-      lines.push(`- **Square footage (per unit):** ${sqft.toLocaleString('en-US')}`, '');
-    }
-    lines.push('| Item | Amount |', '|---|---|');
-    for (const item of lineItems) {
-      lines.push(`| ${cell(item.label)} | ${money(item.amount)} |`);
-    }
-    lines.push(`| **Subtotal** | **${money(group.subtotal)}** |`);
-  }
-
-  const from = quote.isStartingPrice ? 'From ' : '';
-  lines.push('', `**Total: ${from}${money(quote.total)}**`);
-  lines.push('', `_${DISCLAIMER}_`, '');
-
-  return lines.join('\n');
-}
+import nodemailer from 'nodemailer';
+import { buildHtml, buildSubject, buildText, oneLine } from './server/quoteEmail.js';
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
@@ -95,15 +21,34 @@ function readJsonBody(req) {
   });
 }
 
-// DEMO ONLY: this saves quote requests as Markdown files from the Vite dev
-// server. It only works under `npm run dev`. A built or hosted site has no
-// /api/quote-request endpoint. That is intended for the localhost demo.
-function quoteRequestSave() {
-  return {
-    name: 'quote-request-save',
-    configureServer(server) {
-      const dir = path.join(server.config.root, 'quote-requests');
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// DEMO ONLY: this emails quote requests from the Vite dev server, so it only
+// works under `npm run dev`. A built or hosted site has no /api/quote-request
+// endpoint; when the site is hosted, move this into a serverless function and
+// reuse server/quoteEmail.js.
+//
+// Settings come from .env.local (git-ignored; see .env.example):
+//   GMAIL_USER          the Gmail account that sends (yaquiquote@gmail.com)
+//   GMAIL_APP_PASSWORD  an app password for that account
+//   QUOTE_TO            where requests go (defaults to GMAIL_USER)
+function quoteRequestEmail(env) {
+  const user = (env.GMAIL_USER || '').trim();
+  const appPassword = (env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+  const to = (env.QUOTE_TO || '').trim() || user;
+
+  let transporter = null;
+  const getTransporter = () => {
+    transporter ??= nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user, pass: appPassword },
+    });
+    return transporter;
+  };
+
+  return {
+    name: 'quote-request-email',
+    configureServer(server) {
       server.middlewares.use('/api/quote-request', async (req, res) => {
         const send = (status, body) => {
           res.statusCode = status;
@@ -128,40 +73,45 @@ function quoteRequestSave() {
         const email = oneLine(contact.email);
         const address = oneLine(contact.address);
 
-        if (!name || !email || !address) {
+        if (!name || !EMAIL_PATTERN.test(email) || !address) {
           return send(400, {
             ok: false,
-            error: 'Name, email and property address are required.',
+            error: 'Name, a valid email and property address are required.',
           });
         }
 
+        if (!user || !appPassword) {
+          console.error(
+            "Email isn't set up: add GMAIL_USER and GMAIL_APP_PASSWORD to .env.local, then restart npm run dev."
+          );
+          return send(500, { ok: false, error: 'Email is not set up.' });
+        }
+
         try {
-          fs.mkdirSync(dir, { recursive: true });
-
           const now = new Date();
-          const stamp =
-            `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}` +
-            `_${pad(now.getHours())}${pad(now.getMinutes())}`;
-          const base = `${stamp}_${slugify(name)}`;
-
-          let filename = `${base}.md`;
-          for (let n = 2; fs.existsSync(path.join(dir, filename)); n += 1) {
-            filename = `${base}-${n}.md`;
-          }
-
-          fs.writeFileSync(path.join(dir, filename), buildMarkdown(contact, quote, now));
-          console.log(`Saved quote request → quote-requests/${filename}`);
-          return send(200, { ok: true, file: filename });
+          await getTransporter().sendMail({
+            from: { name: 'YaquiQuote', address: user },
+            to,
+            replyTo: { name, address: email },
+            subject: buildSubject(contact, quote),
+            text: buildText(contact, quote, now),
+            html: buildHtml(contact, quote, now),
+          });
+          console.log(`Sent quote request → ${to}`);
+          return send(200, { ok: true });
         } catch (err) {
-          console.error('Could not save quote request:', err);
-          return send(500, { ok: false, error: 'Could not save the request.' });
+          console.error('Could not send quote request email:', err.message);
+          return send(500, { ok: false, error: 'Could not send the request.' });
         }
       });
     },
   };
 }
 
-export default defineConfig({
-  plugins: [react(), quoteRequestSave()],
-  server: { port: 5173, open: true },
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  return {
+    plugins: [react(), quoteRequestEmail(env)],
+    server: { port: 5173, open: true },
+  };
 });
