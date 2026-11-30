@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "yaquifresh-quote",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  // Runtime settings are managed manually in the Cloudflare dashboard.
+  "keep_vars": true,
+  "assets": {
+    // Vite fills in the built asset directory (dist/client) at build time.
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api", "/api/*", "/admin", "/admin/*"]
+  }
+  // Future D1 binding: DB, with migrations under server/db/migrations/.
+  // Add a real d1_databases entry only after the database has been created.
+}
