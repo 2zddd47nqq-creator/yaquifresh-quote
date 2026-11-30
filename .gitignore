@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.DS_Store
+
+# Saved quote requests contain contact info
+quote-requests/
