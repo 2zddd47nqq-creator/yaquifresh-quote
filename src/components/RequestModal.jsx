@@ -16,32 +16,25 @@ const EMPTY_FORM = {
   notes: '',
 };
 
-// Mounted only while open, so every open starts with a fresh form.
-export default function RequestModal({ quote, sqftByUnit, onClose }) {
+// Stays mounted while editing the quote so customer details are retained.
+export default function RequestModal({ quote, sqftByUnit, onClose, active, onBusy, onSubmittedChange }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [status, setStatus] = useState('idle'); // idle | sending | sent
   const [error, setError] = useState('');
   const nameRef = useRef(null);
+  const successRef = useRef(null);
+  useEffect(() => { onSubmittedChange(status === 'sent'); }, [status, onSubmittedChange]);
+  useEffect(() => {
+    if (status === 'sent' && active) {
+      successRef.current?.focus({ preventScroll: true });
+      successRef.current?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    }
+  }, [status, active]);
 
   useEffect(() => {
-    nameRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, []);
+    if (active) nameRef.current?.focus({ preventScroll: true });
+  }, [active]);
+  useEffect(() => { setStatus('idle'); setError(''); }, [quote]);
 
   function setFields(fields) {
     setForm((current) => ({ ...current, ...fields }));
@@ -58,7 +51,7 @@ export default function RequestModal({ quote, sqftByUnit, onClose }) {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (status === 'sending') return;
+    if (status === 'sending' || quote.groups.length === 0) return;
 
     const contact = {
       name: form.name.trim(),
@@ -74,6 +67,7 @@ export default function RequestModal({ quote, sqftByUnit, onClose }) {
     }
 
     setStatus('sending');
+    onBusy(true);
     setError('');
     try {
       const response = await fetch('/api/quote-request', {
@@ -101,6 +95,8 @@ export default function RequestModal({ quote, sqftByUnit, onClose }) {
     } catch {
       setStatus('idle');
       setError("Couldn't send your request. Try again.");
+    } finally {
+      onBusy(false);
     }
   }
 
@@ -110,36 +106,33 @@ export default function RequestModal({ quote, sqftByUnit, onClose }) {
     `${quote.isStartingPrice ? 'from ' : ''}${formatMoney(quote.total)}`;
 
   return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-        <div className="modal-head">
-          <h2 id="modal-title">Request your quote</h2>
-          <button type="button" className="modal-close" aria-label="Close" onClick={onClose}>
-            ✕
-          </button>
+    <section className="inline-contact card" aria-labelledby={status === 'sent' ? 'success-title' : 'modal-title'}>
+      <div className="contact-form-inner">
+        <div className="modal-head" hidden={status === 'sent'}>
+          <h2 id="modal-title">Let’s take care of the details.</h2>
         </div>
 
         {status === 'sent' ? (
-          <div className="modal-success">
-            <p className="success-title">✓ Request sent</p>
-            <p>Erasmo will confirm your quote by phone or email.</p>
+          <div className="modal-success" role="status" ref={successRef} tabIndex={-1}>
+            <span className="success-seal" aria-hidden="true">✓</span>
+            <p className="eyebrow">You’re all set</p>
+            <h2 className="success-title" id="success-title">✓ Request sent</h2>
+            <p>Thank you. YaquiFresh will contact you to discuss your property and confirm final pricing. Your request is not a confirmed booking.</p>
             <button type="button" className="btn btn-primary" onClick={onClose}>
               Done
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} noValidate>
+          <form onSubmit={handleSubmit}>
+            <p className="field-hint">Share your contact and property details. We’ll follow up with you. Name, email, and the full property address are required.</p>
+            <fieldset disabled={status === 'sending'}>
             <p className="modal-recap">{recap}</p>
 
             <label className="field">
               <span>Name</span>
               <input
                 ref={nameRef}
+                required
                 className="text-input"
                 type="text"
                 autoComplete="name"
@@ -153,6 +146,7 @@ export default function RequestModal({ quote, sqftByUnit, onClose }) {
               <input
                 className="text-input"
                 type="email"
+                required
                 autoComplete="email"
                 placeholder="name@company.com"
                 value={form.email}
@@ -204,6 +198,7 @@ export default function RequestModal({ quote, sqftByUnit, onClose }) {
                   className="text-input"
                   type="text"
                   autoComplete="address-level2"
+                  required
                   value={form.city}
                   onChange={update('city')}
                 />
@@ -213,7 +208,9 @@ export default function RequestModal({ quote, sqftByUnit, onClose }) {
                 <span>State</span>
                 <select
                   className="text-input"
+                  aria-label="State"
                   autoComplete="address-level1"
+                  required
                   value={form.state}
                   onChange={update('state')}
                 >
@@ -233,6 +230,7 @@ export default function RequestModal({ quote, sqftByUnit, onClose }) {
                   type="text"
                   inputMode="numeric"
                   autoComplete="postal-code"
+                  required
                   maxLength={10}
                   value={form.zip}
                   onChange={update('zip')}
@@ -261,15 +259,16 @@ export default function RequestModal({ quote, sqftByUnit, onClose }) {
 
             <div className="modal-actions">
               <button type="button" className="btn btn-secondary" onClick={onClose}>
-                Cancel
+                Back to Quote
               </button>
               <button type="submit" className="btn btn-primary" disabled={status === 'sending'}>
-                {status === 'sending' ? 'Sending…' : 'Send request'}
+                {status === 'sending' ? 'Sending…' : 'Submit Quote Request ↗'}
               </button>
             </div>
+            </fieldset>
           </form>
         )}
       </div>
-    </div>
+    </section>
   );
 }

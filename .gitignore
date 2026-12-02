@@ -1,4 +1,7 @@
 node_modules/
+.npm-cache/
+.browser-checks/
+.runtime/
 dist/
 .DS_Store
 

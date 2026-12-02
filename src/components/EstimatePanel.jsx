@@ -1,6 +1,6 @@
 import { formatMoney } from '../lib/quote.js';
 
-export default function EstimatePanel({ quote, showUnitError, onRequest }) {
+export default function EstimatePanel({ quote, showUnitError, onRequest, reviewing, onEdit, sending }) {
   const { groups, totalUnits, total, isStartingPrice } = quote;
 
   return (
@@ -54,8 +54,8 @@ export default function EstimatePanel({ quote, showUnitError, onRequest }) {
           Final pricing is confirmed before service based on unit size, condition and scope.
         </p>
 
-        <button type="button" className="btn btn-primary btn-block" onClick={onRequest}>
-          Request this quote
+        <button type="button" className="btn btn-primary btn-block" disabled={sending} onClick={reviewing ? onEdit : onRequest}>
+          {reviewing ? 'Edit Your Quote' : 'Confirm Quote →'}
         </button>
         {showUnitError && (
           <p className="error" role="alert">

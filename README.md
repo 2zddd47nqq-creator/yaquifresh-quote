@@ -1,5 +1,16 @@
 # YaquiQuote
 
+UI-UPDATE review copy: the public site now has Home (`/`), About Us & Services
+(`/about`), Quote (`/quote`), and Contact (`/contact`). Confirm Quote reveals an
+inline contact form while retaining the estimate. Form entries survive editing
+and navigation within the app, but are not persisted after a browser refresh.
+The calculator still prices apartment turnovers only. Other commercial services
+use the contact page for a custom quote. No pricing or API contract was changed.
+
+This copy does not include the parallel V1.1.0 admin update in DEV. Reconcile that
+work before any later production promotion. Local images live in `public/images`;
+asset provenance and the approved plan are outside this program in `../VREFS/REFDOCS`.
+
 React quote site with a Cloudflare Worker API and Gmail SMTP delivery.
 Pricing remains in `src/config/pricing.js`; email templates remain in
 `server/quoteEmail.js`. Quote requests are emailed, not stored.
