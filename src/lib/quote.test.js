@@ -22,14 +22,14 @@ describe('calculateUnitLine (one unit type)', () => {
     expect(quote.isStartingPrice).toBe(false);
   });
 
-  it('prices 2 bed / 2 bath with oven and 2 heavy bathrooms at $450', () => {
+  it('prices 2 bed / 2 bath with oven and 2 heavy bathrooms at $485', () => {
     const quote = calculateUnitLine({
       unitTypeId: '2b2b',
       quantity: 1,
       heavyOven: 1,
       heavyBathrooms: 2,
     });
-    expect(quote.total).toBe(450);
+    expect(quote.total).toBe(485);
     expect(quote.lineItems.map((item) => item.label)).toEqual([
       '2 bed / 2 bath',
       'Heavy oven',
@@ -44,17 +44,17 @@ describe('calculateUnitLine (one unit type)', () => {
       heavyFridge: 4,
       finalTouchUp: 4,
     });
-    expect(quote.total).toBe(2180);
+    expect(quote.total).toBe(2330);
     expect(quote.isStartingPrice).toBe(true);
   });
 
   it('charges a service only for the units that need it', () => {
     const quote = calculateUnitLine({ unitTypeId: '3b2b', quantity: 4, heavyFridge: 1 });
     expect(quote.lineItems).toEqual([
-      { label: '3 bed / 2 bath ×4', amount: 1460 },
+      { label: '3 bed / 2 bath ×4', amount: 1610 },
       { label: 'Heavy fridge', amount: 45 },
     ]);
-    expect(quote.total).toBe(1505);
+    expect(quote.total).toBe(1655);
   });
 
   it('clamps heavy bathrooms to the unit bath count', () => {
@@ -64,7 +64,7 @@ describe('calculateUnitLine (one unit type)', () => {
 
   it('allows heavy bathrooms up to baths × quantity', () => {
     const quote = calculateUnitLine({ unitTypeId: '2b2b', quantity: 2, heavyBathrooms: 9 });
-    expect(quote.total).toBe(630 + 4 * 45);
+    expect(quote.total).toBe(700 + 4 * 45);
   });
 
   it('clamps unit services to the quantity', () => {
@@ -102,22 +102,22 @@ describe('calculateUnitLine (one unit type)', () => {
   });
 });
 
-describe('approved square-foot pricing', () => {
-  it.each([['studio', 210], ['1b1b', 245], ['2b1b', 315], ['2b2b', 350], ['3b2b', 402.5]])('prices default %s at %s', (unitTypeId, expected) => {
+describe('fixed unit prices and the unused square-foot engine', () => {
+  it.each([['studio', 210], ['1b1b', 245], ['2b1b', 315], ['2b2b', 350], ['3b2b', 402.5], ['4b3b', 425]])('prices default %s at %s', (unitTypeId, expected) => {
     expect(priceUnit({ unitTypeId }).total).toBe(expected);
   });
   it('preserves the floor for undersized units', () => {
-    expect(priceUnit({ unitTypeId: '3b2b', sqft: 500 }).total).toBe(365);
+    expect(priceUnit({ unitTypeId: '3b2b', sqft: 500 }, SQFT_ON).total).toBe(402.5);
   });
   it('prices actual four-bedroom size and leaves missing size as a starting minimum', () => {
-    expect(priceUnit({ unitTypeId: '4b3b', sqft: 1600 }).total).toBe(560);
-    expect(priceUnit({ unitTypeId: '4b3b' })).toMatchObject({ total: 425, isStartingPrice: true });
+    expect(priceUnit({ unitTypeId: '4b3b', sqft: 1600 }, SQFT_ON).total).toBe(560);
+    expect(priceUnit({ unitTypeId: '4b3b' }, SQFT_ON)).toMatchObject({ total: 425, isStartingPrice: true });
   });
   it('applies per-unit size before multiplying quantities and adding counted extras', () => {
     expect(priceQuote([{ unitTypeId: '3b2b', quantity: 3, sqft: 1150, heavyOven: 1 }]).total).toBe(1252.5);
   });
   it('rounds currency to cents without losing fractional-dollar totals', () => {
-    expect(priceQuote([{ unitTypeId: '2b2b', quantity: 3, sqft: 1001 }]).total).toBe(1051.05);
+    expect(priceQuote([{ unitTypeId: '2b2b', quantity: 3, sqft: 1001 }], SQFT_ON).total).toBe(1051.05);
     expect(formatMoney(402.5)).toBe('$402.50');
     expect(formatMoney(0.35)).toBe('$0.35');
   });
@@ -148,8 +148,8 @@ describe('calculateQuote (several unit types)', () => {
       { unitTypeId: 'studio', quantity: 3 },
       { unitTypeId: '2b2b', quantity: 2 },
     ]);
-    expect(quote.groups.map((group) => group.subtotal)).toEqual([630, 630]);
-    expect(quote.total).toBe(1260);
+    expect(quote.groups.map((group) => group.subtotal)).toEqual([630, 700]);
+    expect(quote.total).toBe(1330);
     expect(quote.totalUnits).toBe(5);
   });
 
@@ -160,8 +160,8 @@ describe('calculateQuote (several unit types)', () => {
     ]);
     const [studio, twoBed] = quote.groups;
     expect(studio.subtotal).toBe(765);
-    expect(twoBed.lineItems).toEqual([{ label: '2 bed / 2 bath ×2', amount: 630 }]);
-    expect(quote.total).toBe(1395);
+    expect(twoBed.lineItems).toEqual([{ label: '2 bed / 2 bath ×2', amount: 700 }]);
+    expect(quote.total).toBe(1465);
   });
 
   it('clamps heavy bathrooms to each unit type’s bath count', () => {
@@ -181,7 +181,7 @@ describe('calculateQuote (several unit types)', () => {
     expect(quote.groups[0].isStartingPrice).toBe(false);
     expect(quote.groups[1].isStartingPrice).toBe(true);
     expect(quote.isStartingPrice).toBe(true);
-    expect(quote.total).toBe(210 + 365 + 135);
+    expect(quote.total).toBe(210 + 402.5 + 135);
   });
 
   it('lists unit types in card order and skips unknown ones', () => {

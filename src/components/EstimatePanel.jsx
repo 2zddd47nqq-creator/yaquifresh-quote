@@ -51,7 +51,8 @@ export default function EstimatePanel({ quote, showUnitError, onRequest, reviewi
         </div>
 
         <p className="disclaimer">
-          Final pricing is confirmed before service based on unit size, condition and scope.
+          Cleaning is $16–$35 per sq ft. Square footage is not part of this estimate; YaquiFresh
+          confirms final pricing on site based on unit size, condition and scope.
         </p>
 
         <button type="button" className="btn btn-primary btn-block" disabled={sending} onClick={reviewing ? onEdit : onRequest}>

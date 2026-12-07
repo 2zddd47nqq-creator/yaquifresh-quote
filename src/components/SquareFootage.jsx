@@ -9,7 +9,6 @@ export default function SquareFootage({ selections, groups, onUpdate, showError 
         Square footage <span className="heading-suffix">(per unit)</span>
       </h2>
       <p className="field-hint">Cleaning is {formatMoney(SQFT_RATE)} per sq ft, or the unit type’s minimum price—whichever is higher. Extras are added afterward. Enter the average size per unit for each selected type, not the combined property size.</p>
-      <p className="field-hint">Note: typical rates run $0.16–$0.35 per sq ft.</p>
 
       {groups.length === 0 ? (
         <p className="field-hint">Pick a unit type first.</p>
