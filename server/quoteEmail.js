@@ -10,7 +10,10 @@ const TINT = '#E6F0FA';
 const MUTED = '#5B6B7A';
 const BORDER = '#DDE3EA';
 
-export const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');
+export const money = (n) => {
+  const amount = Number(n) || 0;
+  return '$' + amount.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 });
+};
 export const oneLine = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
 export const orDash = (value) => oneLine(value) || '—';
 

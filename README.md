@@ -5,7 +5,11 @@ UI-UPDATE review copy: the public site now has Home (`/`), About Us & Services
 inline contact form while retaining the estimate. Form entries survive editing
 and navigation within the app, but are not persisted after a browser refresh.
 The calculator still prices apartment turnovers only. Other commercial services
-use the contact page for a custom quote. No pricing or API contract was changed.
+use the contact page for a custom quote. Pricing now uses $0.35 per square foot
+per unit, or the original unit-type minimum, whichever is higher; extras are
+added afterward. Suggested sizes are editable (500/700/900/1,000/1,150 sq ft).
+Four-bedroom units require actual size. Display and email amounts retain cents.
+The API contract and email delivery mechanism are unchanged.
 
 This copy does not include the parallel V1.1.0 admin update in DEV. Reconcile that
 work before any later production promotion. Local images live in `public/images`;

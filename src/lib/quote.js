@@ -7,7 +7,12 @@ import {
 } from '../config/pricing.js';
 
 export function formatMoney(amount) {
-  return '$' + Math.round(amount).toLocaleString('en-US');
+  return '$' + amount.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 });
+}
+
+export function validSqft(value) {
+  const size = Number(value);
+  return Number.isSafeInteger(size) && size > 0 && size <= 1000000;
 }
 
 export function findUnit(unitTypeId) {
@@ -56,19 +61,12 @@ export function calculateUnitLine(selection = {}, overrides = {}) {
   const count = (service) => clampCount(selection[service] ?? 0, serviceLimit(unit, qty, service));
   const times = (n) => (n > 1 ? ` ×${n}` : '');
 
-  const lineItems = [{ label: `${unit.label}${times(qty)}`, amount: unit.base * qty }];
-
-  if (sqftEnabled) {
-    const size = Number(sqft);
-    const extraSqft = Number.isFinite(size) ? Math.max(0, size - unit.typicalSqft) : 0;
-    const surcharge = Math.round(extraSqft * sqftRate);
-    if (surcharge > 0) {
-      lineItems.push({
-        label: `Extra size, ${size.toLocaleString('en-US')} sq ft${times(qty)}`,
-        amount: surcharge * qty,
-      });
-    }
-  }
+  const size = validSqft(sqft) ? Number(sqft) : unit.typicalSqft;
+  const unitCents = Math.max(unit.base * 100, sqftEnabled && size ? Math.round(size * sqftRate * 100) : 0);
+  const label = sqftEnabled
+    ? `${size ? `${size.toLocaleString('en-US')} sq ft × ${formatMoney(sqftRate)}/sq ft` : 'Enter square footage'}${unitCents === unit.base * 100 ? ` (${formatMoney(unit.base)} minimum)` : ''}${times(qty)}`
+    : `${unit.label}${times(qty)}`;
+  const lineItems = [{ label, amount: unitCents * qty / 100 }];
 
   const services = [
     ['heavyOven', 'Heavy oven', SERVICES.heavyOven.price],
@@ -81,9 +79,9 @@ export function calculateUnitLine(selection = {}, overrides = {}) {
     if (n > 0) lineItems.push({ label: `${label}${times(n)}`, amount: price * n });
   }
 
-  const total = lineItems.reduce((sum, item) => sum + item.amount, 0);
+  const total = lineItems.reduce((sum, item) => sum + Math.round(item.amount * 100), 0) / 100;
 
-  return { lineItems, quantity: qty, total, isStartingPrice: count('finalTouchUp') > 0 };
+  return { lineItems, quantity: qty, total, isStartingPrice: count('finalTouchUp') > 0 || (sqftEnabled && !size) };
 }
 
 // Price for a whole quote that can mix unit types. `selections` is an array
@@ -113,7 +111,7 @@ export function calculateQuote(selections = [], overrides = {}) {
   return {
     groups,
     totalUnits: groups.reduce((sum, group) => sum + group.quantity, 0),
-    total: groups.reduce((sum, group) => sum + group.subtotal, 0),
+    total: groups.reduce((sum, group) => sum + Math.round(group.subtotal * 100), 0) / 100,
     isStartingPrice: groups.some((group) => group.isStartingPrice),
   };
 }

@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { calculateQuote, calculateUnitLine, serviceLimit, findUnit } from './quote.js';
+import { calculateQuote as priceQuote, calculateUnitLine as priceUnit, serviceLimit, findUnit, formatMoney, validSqft } from './quote.js';
 
-const SQFT_ON = { sqftEnabled: true, sqftRate: 0.15 };
+const SQFT_ON = { sqftEnabled: true, sqftRate: 0.35 };
 const SQFT_OFF = { sqftEnabled: false, sqftRate: 0.15 };
+// Retain regression coverage for original base prices and extras independently.
+const calculateQuote = (selections, overrides = SQFT_OFF) => priceQuote(selections, overrides);
+const calculateUnitLine = (selection, overrides = SQFT_OFF) => priceUnit(selection, overrides);
 
 // Service values are counts: how many of the selected units need the service
 // (heavy bathroom: how many bathrooms).
@@ -82,10 +85,10 @@ describe('calculateUnitLine (one unit type)', () => {
     expect(quote.isStartingPrice).toBe(true);
   });
 
-  it('adds a size surcharge above the typical size when sq ft is on', () => {
+  it('uses the whole-unit square footage rate when it exceeds the minimum', () => {
     const quote = calculateUnitLine({ unitTypeId: '1b1b', quantity: 1, sqft: 900 }, SQFT_ON);
-    expect(quote.total).toBe(275);
-    expect(quote.lineItems[1]).toEqual({ label: 'Extra size, 900 sq ft', amount: 30 });
+    expect(quote.total).toBe(315);
+    expect(quote.lineItems[0]).toEqual({ label: '900 sq ft × $0.35/sq ft', amount: 315 });
   });
 
   it('adds no surcharge below the typical size when sq ft is on', () => {
@@ -96,6 +99,30 @@ describe('calculateUnitLine (one unit type)', () => {
   it('ignores sq ft when sq ft is off', () => {
     const quote = calculateUnitLine({ unitTypeId: '1b1b', quantity: 1, sqft: 900 }, SQFT_OFF);
     expect(quote.total).toBe(245);
+  });
+});
+
+describe('approved square-foot pricing', () => {
+  it.each([['studio', 210], ['1b1b', 245], ['2b1b', 315], ['2b2b', 350], ['3b2b', 402.5]])('prices default %s at %s', (unitTypeId, expected) => {
+    expect(priceUnit({ unitTypeId }).total).toBe(expected);
+  });
+  it('preserves the floor for undersized units', () => {
+    expect(priceUnit({ unitTypeId: '3b2b', sqft: 500 }).total).toBe(365);
+  });
+  it('prices actual four-bedroom size and leaves missing size as a starting minimum', () => {
+    expect(priceUnit({ unitTypeId: '4b3b', sqft: 1600 }).total).toBe(560);
+    expect(priceUnit({ unitTypeId: '4b3b' })).toMatchObject({ total: 425, isStartingPrice: true });
+  });
+  it('applies per-unit size before multiplying quantities and adding counted extras', () => {
+    expect(priceQuote([{ unitTypeId: '3b2b', quantity: 3, sqft: 1150, heavyOven: 1 }]).total).toBe(1252.5);
+  });
+  it('rounds currency to cents without losing fractional-dollar totals', () => {
+    expect(priceQuote([{ unitTypeId: '2b2b', quantity: 3, sqft: 1001 }]).total).toBe(1051.05);
+    expect(formatMoney(402.5)).toBe('$402.50');
+    expect(formatMoney(0.35)).toBe('$0.35');
+  });
+  it.each(['', 0, -50, Infinity, 'invalid', 700.5, 1000001])('rejects invalid square footage %s for confirmation', value => {
+    expect(validSqft(value)).toBe(false);
   });
 });
 

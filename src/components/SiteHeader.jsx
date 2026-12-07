@@ -1,6 +1,6 @@
 import { useState } from 'react';
 export function Brand({ large = false }) {
-  return <span className={`brand-lockup${large ? ' brand-large' : ''}`}><span className="monogram" aria-hidden="true">Y<span>F</span></span><span className="brand-name">YaquiFresh<small>Cleaning Services LLC</small></span></span>;
+  return <span className={`brand-lockup${large ? ' brand-large' : ''}`}><img className="brand-logo" src="/images/yaquifresh-yf.png" alt="" width="180" height="180" /><span className="brand-name">YaquiFresh<small>Cleaning Services LLC</small></span></span>;
 }
 export default function SiteHeader({ path, navigate }) {
   const [open, setOpen] = useState(false);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MAX_UNITS, UNIT_TYPES } from '../config/pricing.js';
+import { MAX_UNITS, UNIT_TYPES, SQFT_ENABLED } from '../config/pricing.js';
 import { clampQuantity, formatMoney } from '../lib/quote.js';
 import UnitServices, { countServices } from './UnitServices.jsx';
 
@@ -145,7 +145,7 @@ export default function UnitInfo({ selections, onToggle, onUpdate }) {
                   {selected ? '✓' : ''}
                 </span>
                 <span className="unit-label">{unit.label}</span>
-                <span className="unit-price">{formatMoney(unit.base)}</span>
+                <span className="unit-price">{SQFT_ENABLED ? 'Min. ' : ''}{formatMoney(unit.base)}</span>
               </button>
               {selected && (
                 <UnitOptions

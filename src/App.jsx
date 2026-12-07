@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SQFT_ENABLED } from './config/pricing.js';
-import { calculateQuote } from './lib/quote.js';
+import { calculateQuote, findUnit, validSqft } from './lib/quote.js';
 import Header from './components/SiteHeader.jsx';
 import UnitInfo from './components/UnitInfo.jsx';
 import SquareFootage from './components/SquareFootage.jsx';
@@ -24,7 +24,7 @@ const NEW_UNIT = {
 };
 
 function sqftNumber(value) {
-  return SQFT_ENABLED && Number(value) > 0 ? Number(value) : null;
+  return SQFT_ENABLED && validSqft(value) ? Number(value) : null;
 }
 
 export default function App() {
@@ -52,6 +52,7 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [unitError, setUnitError] = useState(false);
+  const [sqftError, setSqftError] = useState(false);
 
   const quote = useMemo(
     () =>
@@ -74,7 +75,7 @@ export default function App() {
         const { [id]: _removed, ...rest } = current;
         return rest;
       }
-      return { ...current, [id]: { ...NEW_UNIT } };
+      return { ...current, [id]: { ...NEW_UNIT, sqft: findUnit(id).typicalSqft ?? '' } };
     });
     setUnitError(false);
   }
@@ -90,6 +91,13 @@ export default function App() {
       setUnitError(true);
       return;
     }
+    const invalid = SQFT_ENABLED && Object.entries(selections).find(([, selection]) => !validSqft(selection.sqft));
+    if (invalid) {
+      setSqftError(true);
+      document.getElementById(`sqft-${invalid[0]}`)?.focus();
+      return;
+    }
+    setSqftError(false);
     setModalOpen(true);
   }
 
@@ -120,7 +128,7 @@ export default function App() {
           <div className="form-column" hidden={modalOpen}>
             <UnitInfo selections={selections} onToggle={toggleUnit} onUpdate={updateUnit} />
             {SQFT_ENABLED && (
-              <SquareFootage selections={selections} groups={quote.groups} onUpdate={updateUnit} />
+              <SquareFootage selections={selections} groups={quote.groups} onUpdate={updateUnit} showError={sqftError} />
             )}
           </div>
 
